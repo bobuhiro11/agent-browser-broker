@@ -1,0 +1,101 @@
+name: Release and update Homebrew tap
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Test and build macOS archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test ./...
+          mkdir -p "$RUNNER_TEMP/broker-archives"
+          for arch in arm64 amd64; do
+            stage="$(mktemp -d)"
+            CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -buildvcs=false \
+              -ldflags="-s -w" -o "$stage/agent-browser-broker" .
+            cp -R LICENSE skills "$stage/"
+            tar -czf "$RUNNER_TEMP/broker-archives/agent-browser-broker-darwin-$arch.tar.gz" \
+              -C "$stage" agent-browser-broker LICENSE skills
+          done
+          (cd "$RUNNER_TEMP/broker-archives" && sha256sum ./*.tar.gz > SHA256SUMS)
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')"; then
+            gh release create "$TAG" --verify-tag --draft --generate-notes --title "$TAG"
+            draft=true
+          fi
+          if [[ "$draft" == true ]]; then
+            gh release upload "$TAG" "$RUNNER_TEMP"/broker-archives/*.tar.gz \
+              "$RUNNER_TEMP/broker-archives/SHA256SUMS" --clobber
+            gh release edit "$TAG" --draft=false
+          fi
+          # Hash the published assets, including when a published job is retried.
+          gh release download "$TAG" --pattern 'agent-browser-broker-darwin-*.tar.gz' \
+            --dir "$RUNNER_TEMP/broker-published"
+
+      - name: Update formula on the default branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'Nobuhiro MIKI'
+          git config user.email 'nob@bobuhiro11.net'
+          updater="$PWD/.github/scripts/update_formula.py"
+          formula='Formula/agent-browser-broker.rb'
+          tap="$(mktemp -d)"
+          git worktree add --detach "$tap" "origin/$DEFAULT_BRANCH"
+          for attempt in 1 2 3 4 5; do
+            git -C "$tap" fetch origin "refs/heads/$DEFAULT_BRANCH"
+            git -C "$tap" reset --hard FETCH_HEAD
+            python3 "$updater" "$tap/$formula" "$GITHUB_REPOSITORY" "$TAG" \
+              "$RUNNER_TEMP/broker-published"
+            if git -C "$tap" diff --quiet -- "$formula"; then
+              exit 0
+            fi
+            git -C "$tap" add -- "$formula"
+            git -C "$tap" commit -m "Update Homebrew formula for $TAG"
+            if git -C "$tap" push origin "HEAD:refs/heads/$DEFAULT_BRANCH"; then
+              exit 0
+            fi
+            sleep "$attempt"
+          done
+          echo 'Could not update the Homebrew formula on the default branch.' >&2
+          exit 1
