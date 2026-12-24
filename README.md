@@ -49,7 +49,10 @@ The same handoff workflow applies to Okta FastPass and MFA, Microsoft Entra ID, 
 - A visible password field, one-time-code field, input marked for WebAuthn, or CAPTCHA iframe from reCAPTCHA, hCaptcha, or Cloudflare Turnstile.
 - A known sign-in URL, such as an Okta tenant, Google Accounts, Microsoft Entra ID, or GitHub sign-in.
 
-Complete all credential entry, MFA, and passkey or security-key approvals in Terminal Browser. Use `agent-browser-broker show` from the original pane if the browser stays hidden and `hide` to switch back while keeping automation paused. Use `agent-browser-broker handoff --reason "Sign-in required"` for a missed prompt, such as a native prompt, a sign-in popup, or a prompt inside a cross-origin frame. A bare HTTP `401` or `403` also needs manual handoff if human input is required.
+Complete all credential entry, MFA, and passkey or security-key approvals in Terminal Browser. Use `agent-browser-broker show` from the original pane if the browser stays hidden and `hide` to return to the original pane while keeping automation paused. In tmux,
+`show` places Terminal Browser at the far right of the caller's current window.
+`hide` closes the display pane. Closing that pane or its window also leaves
+Terminal Browser and its tabs running in the background. Use `agent-browser-broker handoff --reason "Sign-in required"` for a missed prompt, such as a native prompt, a sign-in popup, or a prompt inside a cross-origin frame. A bare HTTP `401` or `403` also needs manual handoff if human input is required.
 
 The broker returns automatically when a fresh, successfully loaded page settles on the original application origin and known path, with no query, fragment, or detected sign-in prompt. The known path comes from the latest successful page on that origin or the requested `open` URL. After returning, the broker hides Terminal Browser and exits with code `76`. Take a fresh snapshot before deciding whether to retry the interrupted operation.
 
