@@ -124,6 +124,18 @@ cat <&4`
 const browserDisplay = `stty raw -echo || exit
 tmux -S "$2" set-option -p -t "$TMUX_PANE" allow-passthrough on || exit
 exec 3<"$1/out" 4>"$1/in" || exit
+# The browser may have enabled these modes before its output was piped here.
+for mode in $(tmux -S "$2" display-message -p -t "$3" \
+	'#{?alternate_on,1049h,}
+	#{?mouse_standard_flag,1000h,}
+	#{?mouse_button_flag,1002h,}
+	#{?mouse_any_flag,1003h,}
+	#{?mouse_utf8_flag,1005h,}
+	#{?mouse_sgr_flag,1006h,}
+	#{?bracket_paste_flag,2004h,}
+	#{?cursor_flag,,25l}'); do
+	printf '\033[?%s' "$mode"
+done
 resize() {
 	set -- "$1" "$2" $(stty size </dev/tty)
 	[ "${3:-0}" -gt 0 ] && [ "${4:-0}" -gt 0 ] &&
