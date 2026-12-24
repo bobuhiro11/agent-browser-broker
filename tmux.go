@@ -174,7 +174,24 @@ func (t tmux) closeDisplay(name, pane string) error {
 	return nil
 }
 
+func (t tmux) refocusDisplay(name string) error {
+	pane, err := t.displayPane(name)
+	if err != nil || pane == "" {
+		return err
+	}
+	_, err = t.run("select-pane", "-t", pane)
+	return err
+}
+
 func (t tmux) focus(_, back, name string) error {
+	pane, err := t.displayPane(name)
+	if err != nil {
+		return err
+	}
+	if pane != "" {
+		_, err := t.run("select-pane", "-t", pane)
+		return err
+	}
 	target := name + ":=browser"
 	dir, err := os.MkdirTemp("", "broker-display-")
 	if err != nil {
@@ -186,7 +203,7 @@ func (t tmux) focus(_, back, name string) error {
 			return err
 		}
 	}
-	pane, err := t.run("split-window", "-fhP", "-F", "#{pane_id}", "-t", back,
+	pane, err = t.run("split-window", "-fhP", "-F", "#{pane_id}", "-t", back,
 		"/bin/sh", "-c", browserDisplay, "sh", dir, t.socket, target)
 	if err != nil {
 		return err
@@ -201,7 +218,8 @@ func (t tmux) focus(_, back, name string) error {
 		return errors.Is(err, os.ErrNotExist)
 	})
 	if err == nil {
-		_, err = t.run("set-option", "-t", name, displayPaneOption, pane)
+		_, err = t.run("set-option", "-t", name, displayPaneOption, pane,
+			";", "select-pane", "-t", pane)
 	}
 	if err != nil {
 		t.closeDisplay(name, pane)
