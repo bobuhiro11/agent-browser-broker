@@ -210,13 +210,13 @@ func (br broker) show(s *state, t tab) error {
 }
 
 func (br broker) focusPresentation(s *state, client, back string) error {
-	if err := br.m.focus(client, s.MuxTarget); err != nil {
+	if err := br.m.focus(client, back, s.MuxTarget); err != nil {
 		return err
 	}
 	s.Visible = &presentation{br.id, client, back}
 	if err := br.save(s); err != nil {
 		s.Visible = nil
-		return errors.Join(err, br.m.focus(client, back))
+		return errors.Join(err, br.m.restore(client, back, s.MuxTarget))
 	}
 	return nil
 }
@@ -233,7 +233,7 @@ func (br broker) hide(s *state) error {
 		return err
 	}
 	if visible {
-		if err := br.m.focus(s.Visible.Client, s.Visible.Back); err != nil {
+		if err := br.m.restore(s.Visible.Client, s.Visible.Back, s.MuxTarget); err != nil {
 			return err
 		}
 		if visible, err := br.m.isVisible(s.MuxTarget); err != nil || visible {
@@ -346,6 +346,18 @@ func (br broker) dispatch(ctx context.Context, s *state, r request) error {
 		return err
 	}
 	active.Close()
+	if s.Visible != nil && s.MuxKind == "tmux" {
+		visible, err := br.m.isVisible(s.MuxTarget)
+		if err != nil {
+			return err
+		}
+		if !visible {
+			s.Visible = nil
+			if err := br.save(s); err != nil {
+				return err
+			}
+		}
+	}
 	v, err := br.loadBrowser(ctx, s, r.cmd == "open" || r.cmd == "tab" && r.args[0] == "new")
 	if err != nil {
 		return err

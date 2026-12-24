@@ -13,7 +13,8 @@ type multiplexer interface {
 	start(string, string, []string) error
 	destroy(string) error
 	locateClient(string) (client, back string, err error)
-	focus(client, target string) error
+	focus(client, back, target string) error
+	restore(client, back, target string) error
 	isVisible(string) (bool, error)
 }
 

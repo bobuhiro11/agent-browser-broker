@@ -234,7 +234,15 @@ func (h herdr) locateClient(caller string) (string, string, error) {
 	return "", p.ID, err
 }
 
-func (h herdr) focus(_ string, target string) error {
+func (h herdr) focus(_, _, target string) error {
+	return h.focusPane(target)
+}
+
+func (h herdr) restore(_, back, _ string) error {
+	return h.focusPane(back)
+}
+
+func (h herdr) focusPane(target string) error {
 	id := target
 	if !herdrPaneID.MatchString(id) {
 		t, err := h.tab(target)

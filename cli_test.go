@@ -53,7 +53,7 @@ func TestActionPolicyAppliesToDirectOperations(t *testing.T) {
 
 type failingFocus struct{ multiplexer }
 
-func (failingFocus) focus(string, string) error { return os.ErrNotExist }
+func (failingFocus) focus(string, string, string) error { return os.ErrNotExist }
 
 func TestFailedFocusDoesNotReserveBrowser(t *testing.T) {
 	root := t.TempDir()
