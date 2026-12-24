@@ -199,6 +199,9 @@ func (br broker) show(s *state, t tab) error {
 			return err
 		}
 		if visible {
+			if m, ok := br.m.(tmux); ok {
+				return m.refocusDisplay(s.MuxTarget)
+			}
 			return nil
 		}
 	}
